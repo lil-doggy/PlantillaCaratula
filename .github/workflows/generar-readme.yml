@@ -1,0 +1,104 @@
+name: Generar README
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  generar-readme:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Generar README
+        shell: bash
+        run: |
+          set -e
+
+          README="README.md"
+          TEMP="README.tmp"
+
+          # Limpiar archivo temporal
+          : > "$TEMP"
+
+          # =========================================================
+          # CARÁTULA
+          # =========================================================
+
+          if [ -f "contenido/00-caratula.md" ]; then
+            cat "contenido/00-caratula.md" >> "$TEMP"
+            printf "\n\n---\n\n" >> "$TEMP"
+          fi
+
+          # =========================================================
+          # ÍNDICE
+          # =========================================================
+
+          echo "# 📑 Índice" >> "$TEMP"
+          echo "" >> "$TEMP"
+
+          for archivo in contenido/*.md; do
+
+            nombre=$(basename "$archivo")
+
+            # Ignorar carátula e índice
+            if [ "$nombre" = "00-caratula.md" ] || [ "$nombre" = "01-indice.md" ]; then
+              continue
+            fi
+
+            titulo=$(grep -m 1 '^# ' "$archivo" | sed 's/^# //')
+
+            if [ -n "$titulo" ]; then
+              ancla=$(echo "$titulo" \
+                | tr '[:upper:]' '[:lower:]' \
+                | sed 's/[^a-z0-9áéíóúüñ -]//g' \
+                | tr ' ' '-' )
+
+              echo "- [$titulo](#$ancla)" >> "$TEMP"
+            fi
+
+          done
+
+          printf "\n\n---\n\n" >> "$TEMP"
+
+          # =========================================================
+          # CAPÍTULOS
+          # =========================================================
+
+          for archivo in contenido/*.md; do
+
+            nombre=$(basename "$archivo")
+
+            # Ignorar carátula e índice
+            if [ "$nombre" = "00-caratula.md" ] || [ "$nombre" = "01-indice.md" ]; then
+              continue
+            fi
+
+            cat "$archivo" >> "$TEMP"
+
+            printf "\n\n---\n\n" >> "$TEMP"
+
+          done
+
+          # Reemplazar README
+          mv "$TEMP" "$README"
+
+      - name: Guardar README
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add README.md
+
+          if git diff --cached --quiet; then
+            echo "No hay cambios en README"
+          else
+            git commit -m "docs: actualizar README automáticamente"
+            git push
+          fi
